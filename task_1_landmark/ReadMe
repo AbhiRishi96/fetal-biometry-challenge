@@ -1,0 +1,129 @@
+Task A: Direct Landmark Detection
+=================================
+
+Purpose
+-------
+Predict four fetal-biometry endpoints directly from an axial ultrasound image:
+
+- ofd_1 and ofd_2 define the occipitofrontal diameter.
+- bpd_1 and bpd_2 define the biparietal diameter.
+
+Predictions are exported in original-image pixels using the exact inverse of the
+geometry-preserving resize and padding transform.
+
+Method
+------
+The model uses an ImageNet-initialized ResNet34 encoder with multi-scale feature
+pyramid fusion. A dilated context block combines local boundary evidence with the
+global cranium shape. The prediction heads produce four landmark heatmaps, optional
+local offset maps, and an auxiliary center heatmap.
+
+The decoder uses a bounded local-refinement rule rather than unrestricted dense
+voting. Endpoint pairs are treated as undirected measurements, so pair-symmetric
+supervision prevents arbitrary endpoint order from adding label noise.
+
+Hypotheses
+----------
+- H1: high-resolution Gaussian heatmap baseline.
+- H2: H1 plus bounded local offset refinement and coordinate supervision.
+- H3: H2 plus annotation-quality weighting, pair symmetry, center supervision,
+  shared-center consistency, and OFD/BPD orthogonality.
+
+H3 is the promoted checkpoint because it achieved the lowest validation mean
+landmark error under the predefined selection rule.
+
+Notebooks
+---------
+- Python Script/Trainer.ipynb
+  - audits the manifests and coordinate geometry,
+  - runs the mini-overfit gate,
+  - trains H1, H2, and H3,
+  - ranks checkpoints by validation landmark error,
+  - promotes the selected checkpoint, and
+  - exports validation predictions and per-case metrics.
+- Python Script/Tester.ipynb
+  - reconstructs the architecture from checkpoint metadata,
+  - runs test-time inference and optional horizontal-flip averaging,
+  - maps coordinates back to source-image pixels,
+  - exports the required CSV schema, and
+  - generates summary metrics and diagnostic overlays.
+- Python Script/Landmark_Data_QA_Analysis.ipynb
+  - checks missing files and coordinate bounds,
+  - measures OFD/BPD length and center consistency,
+  - identifies suspicious annotation geometry, and
+  - generates labeled ground-truth overlays.
+
+Report
+------
+- Report/Report.docx
+
+The Task A report contains all ten required sections and focuses only on direct
+landmark detection, including annotation QA, architecture, H1-H3 experiments,
+failure analysis, validation/test metrics, representative cases, limitations, and
+future work.
+
+Model Artifacts
+---------------
+- Model Weights/hypothesis_h1_heatmap.pth
+- Model Weights/hypothesis_h2_offset_refinement.pth
+- Model Weights/hypothesis_h3_noise_aware.pth
+- Model Weights/hypothesis_final_landmark.pth
+- Model Weights/mini_overfit_landmark.pth
+- Model Weights/training_summary_landmark.csv
+
+The final checkpoint stores the model state, training configuration, hypothesis
+definition, quality-reference statistics, point ordering, and best validation
+metrics required to reconstruct inference.
+
+Execution
+---------
+1. Install the dependencies listed in the package-level requirements.txt.
+2. Confirm that the Task - Landmark input contains images/ and
+   role_challenge_dataset_ground_truth.csv.
+3. Optionally run data_preprocessing/Data_Preprocessing_and_Splits.ipynb to verify
+   the frozen manifests.
+4. Open Python Script/Trainer.ipynb. RUN_TRAINING=False is the safe review setting;
+   set it to True only when rerunning optimization.
+5. Open Python Script/Tester.ipynb and run the cells sequentially to reproduce the
+   final test outputs.
+
+Evaluator Workflow
+------------------
+The tester includes a separate-image workflow before the official test section.
+It uses the promoted H3 checkpoint and the same preprocessing, decoding, and inverse
+coordinate mapping as the reported evaluation.
+
+1. Run Sections 1-5 of Python Script/Tester.ipynb.
+2. In Evaluator configuration, set EVALUATOR_IMAGE_DIR to the image folder.
+3. Optionally set EVALUATOR_GROUND_TRUTH_CSV to a CSV containing image_name and the
+   eight coordinate columns from the output schema.
+4. Set RUN_EVALUATOR_TEST=True.
+5. Run the Execute evaluator test cell.
+
+Images without labels generate task_a_evaluator_predictions.csv. A ground-truth CSV
+also generates summary metrics, sorted per-case errors, per-landmark errors, model
+confidence, and optional prediction overlays.
+
+Key Outputs
+-----------
+- Model Weights/landmark_predictions_val.csv
+- Model Weights/landmark_predictions_test.csv
+- Model Weights/diagnostics/val_per_case_metrics.csv
+- Model Weights/diagnostics/test/test_per_case_metrics.csv
+- Model Weights/diagnostics/test/test_summary_metrics.csv
+- Model Weights/diagnostics/test/overlays/
+- diagnostics/gt_overlays_with_axes/
+- Evaluator Outputs/task_a_evaluator_predictions.csv
+- Evaluator Outputs/task_a_evaluator_metrics.csv when labels are supplied
+- Evaluator Outputs/task_a_evaluator_per_case_metrics.csv when labels are supplied
+
+Metric Interpretation
+---------------------
+Mean error is the primary checkpoint-selection metric. Median error describes the
+typical case, while p90 and failure rates expose the difficult tail. The quality
+audit should be reviewed alongside these metrics because inconsistent endpoint
+geometry contributes strongly to the largest measured errors.
+
+Output Schema
+-------------
+image_name,ofd_1_x,ofd_1_y,ofd_2_x,ofd_2_y,bpd_1_x,bpd_1_y,bpd_2_x,bpd_2_y

@@ -1,0 +1,124 @@
+Task B: Segmentation-Derived Landmark Detection
+===============================================
+
+Purpose
+-------
+Segment the fetal cranium and convert the predicted region into the four required
+OFD/BPD endpoints. The task combines learned image segmentation with explicit,
+inspectable computer-vision geometry.
+
+Method
+------
+The model is a four-level residual Attention U-Net with GroupNorm, transposed-
+convolution upsampling, and attention-gated skip connections. It has two outputs:
+
+- a filled-mask head used for cranium segmentation and ellipse recovery,
+- an edge head used as auxiliary boundary supervision during training.
+
+The supplied thin contour is converted into a dense filled-region target and a
+fixed-width edge target. This provides stable foreground supervision while
+retaining boundary information.
+
+Inference applies the calibrated mask threshold, keeps the largest connected
+component, performs morphological closing, restores the mask to original-image
+geometry, and fits an ellipse. The fitted major axis maps to BPD and the minor axis
+maps to OFD for this dataset.
+
+Hypotheses
+----------
+- H1: compact Attention U-Net with filled-mask and edge supervision.
+- H2: wider Attention U-Net with the same dual supervision and lower learning rate.
+- H3: controlled H1 ablation with the edge-loss contribution disabled.
+
+H2 is the promoted checkpoint because it achieved the lowest validation mean
+ellipse-derived landmark error under the predefined downstream selection rule.
+
+Notebooks
+---------
+- Python Script/Trainer.ipynb
+  - audits image, contour, filled-mask, and bounding-box occupancy,
+  - generates paired image/mask augmentation,
+  - trains and compares H1, H2, and H3,
+  - calibrates the probability threshold on validation predictions,
+  - evaluates Dice, IoU, and ellipse-derived landmark errors, and
+  - promotes the best downstream checkpoint.
+- Python Script/Tester.ipynb
+  - rebuilds the model from checkpoint metadata,
+  - executes geometry-preserving inference,
+  - performs deterministic mask post-processing and ellipse fitting,
+  - exports original-coordinate OFD/BPD landmarks, and
+  - reports segmentation, bounding-box, ROC, and per-case error diagnostics.
+
+Report
+------
+- Report/Report.docx
+
+The Task B report contains all ten required sections and focuses only on the
+segmentation-derived approach, including target construction, Attention U-Net,
+H1-H3 experiments, ellipse post-processing, failure analysis, validation/test
+metrics, representative cases, limitations, and future work.
+
+Model Artifacts
+---------------
+- Model Weights/hypothesis_h1_full_saved_mode.pth
+- Model Weights/hypothesis_h2_full_saved_mode.pth
+- Model Weights/hypothesis_h3_full_saved_mode.pth
+- Model Weights/hypothesis_final_full_saved_mode.pth
+- Model Weights/mini_overfit_task_b.pth
+- Model Weights/training_summary_task_b.csv
+
+The final checkpoint stores the model state, canvas dimensions, calibrated
+threshold, architecture width, dropout, axis mapping, preprocessing contract, and
+best validation metrics.
+
+Execution
+---------
+1. Install the dependencies listed in the package-level requirements.txt.
+2. Confirm that Task - Segmentation contains images/ and masks/, and that
+   Task - Landmark contains the coordinate ground truth used for downstream error
+   evaluation.
+3. Optionally run data_preprocessing/Data_Preprocessing_and_Splits.ipynb to verify
+   manifest and image alignment.
+4. Open Python Script/Trainer.ipynb. RUN_TRAINING=False loads completed checkpoints;
+   set it to True only for intentional retraining. H1, H2, and H3 have independent
+   switches.
+5. Open Python Script/Tester.ipynb, choose the evaluation split in its centralized
+   configuration cell, and run the cells sequentially.
+
+Evaluator Workflow
+------------------
+The tester includes an image-only inference path that does not require segmentation
+masks. It loads the promoted H2 checkpoint and uses the checkpoint's canvas,
+threshold, post-processing, and axis mapping.
+
+1. Run Sections 1-4 of Python Script/Tester.ipynb.
+2. Set EVALUATOR_IMAGE_DIR in Evaluator configuration.
+3. Optionally set EVALUATOR_LANDMARK_CSV for endpoint-error metrics.
+4. Optionally set EVALUATOR_MASK_DIR for Dice and IoU metrics. Mask files can use
+   either the image filename or the `<stem>_Annotation.png` convention.
+5. Set RUN_EVALUATOR_TEST=True and run the Execute evaluator test cell.
+
+Images alone generate task_b_evaluator_predictions.csv. Coordinate labels add OFD,
+BPD, mean, median, and p90 pair error. Masks add segmentation metrics. Supplying both
+label types evaluates both stages in one execution.
+
+Key Outputs
+-----------
+- Model Weights/task_b_derived_landmark_predictions_val.csv
+- Model Weights/task_b_derived_landmark_predictions_test.csv
+- Model Weights/diagnostics/test_per_case_metrics_with_bbox.csv
+- Model Weights/training_summary_task_b.csv
+- Evaluator Outputs/task_b_evaluator_predictions.csv
+- Evaluator Outputs/task_b_evaluator_per_case_metrics.csv when labels are supplied
+- Evaluator Outputs/task_b_evaluator_summary.csv when labels are supplied
+
+Metric Interpretation
+---------------------
+Dice and IoU measure mask overlap, bounding-box IoU measures coarse localization,
+and ellipse success measures geometric recoverability. The deployment objective is
+the original-coordinate endpoint error; therefore checkpoint selection prioritizes
+mean pair error before median error and Dice.
+
+Output Schema
+-------------
+image_name,ofd_1_x,ofd_1_y,ofd_2_x,ofd_2_y,bpd_1_x,bpd_1_y,bpd_2_x,bpd_2_y
