@@ -127,7 +127,7 @@ Each task produces task-specific artifacts under its own folder.
 
 ## Contact
 
-If you are reviewing the repository as part of a technical assessment, start with:
+If you are reviewing the repository, start with:
 
 1. `SUBMISSION_MANIFEST.md`
 2. `data_preprocessing/Data_Preprocessing_and_Splits.ipynb`
